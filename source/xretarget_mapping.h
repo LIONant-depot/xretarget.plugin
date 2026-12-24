@@ -92,6 +92,11 @@ namespace xretarget_desc
             Auto.m_Map.m_SourceOf[T] = S; M.m_Reviewed[T] = "mapped by the user";
         }
 
+        // (a finger with no source rests as the skeleton's own does, not straight as in the calibration pose)
+        for (const auto Roles = xanimation::MapHumanoid(Dst.rest().m_Skel, Dst.m_Names, Dst.m_Rest); const int o : { 0, xanimation::humanoid_side_block_v })
+            for (int r = int(xanimation::humanoid_role::L_THUMB1); r <= int(xanimation::humanoid_role::L_PINKY3); ++r)
+                if (const int t = Roles.m_Bone[std::size_t(r + o)]; t >= 0 && Auto.m_Map.m_SourceOf[std::size_t(t)] < 0) M.m_DestinationCalibration.m_Rotation[std::size_t(t)] = Dst.m_Rest.m_Rotation[std::size_t(t)];
+
         // 3. policies
         Auto.m_Map.m_Travel = static_cast<xanimation::travel_policy>(D.m_Travel);
         // The model frames: two skeletons authored facing different ways (a PreTransform not finished, or two tools' conventions) need the turn between them or every limb
@@ -115,6 +120,11 @@ namespace xretarget_desc
         M.m_AutoFacingDeg = AutoFacingDeg;
         if (Auto.m_Map.m_SrcHips >= static_cast<int>(Src.m_Parent.size()) || Auto.m_Map.m_TgtHips >= static_cast<int>(Dst.m_Parent.size()))
             return xerr::create_f<xresource_pipeline::state, "Hips index out of range">();
+
+        {   // standing at rest, the source stands on the destination's floor
+            xanimation::retargeter R; R.Init(M.sourceCalibrated(), M.destinationCalibrated(), Auto.m_Map); std::vector<int> Feet; for (const auto& Row : Auto.m_Rows) if (Row.m_Slot == xanimation::bone_slot::FOOT) Feet.push_back(Row.m_Target);
+            if (Auto.m_Map.m_SrcHips >= 0 && Auto.m_Map.m_TgtHips >= 0) Auto.m_Map.m_HipLift = xanimation::StandingLift(R, Src.m_Rest, Dst.rest().m_Skel, Dst.m_Rest, Feet);
+        }
 
         // do the two skeletons agree on size and facing? (their PreTransforms should have normalized them)
         for (const auto& W : xanimation::CompareFrames(M.sourceCalibrated(), M.destinationCalibrated(), Auto, Auto.m_Map.m_Registration).m_Warnings) Auto.m_Warnings.push_back(W);     // what still disagrees AFTER the registration
